@@ -1,0 +1,13 @@
+{
+  "agent": "rnortman-core:orchestrator",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "cargo fmt --all" }
+        ]
+      }
+    ]
+  }
+}

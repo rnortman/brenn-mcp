@@ -369,10 +369,12 @@ mod tests {
                 "params": { "name": "nonexistent", "arguments": {} }
             }),
         );
-        assert!(resp["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("nonexistent"));
+        assert!(
+            resp["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("nonexistent")
+        );
     }
 
     #[test]
@@ -392,8 +394,7 @@ mod tests {
         let reader = Cursor::new(input.to_vec());
         let mut output = Vec::new();
         server.serve(reader, &mut output).unwrap();
-        let resp: Value =
-            serde_json::from_str(String::from_utf8(output).unwrap().trim()).unwrap();
+        let resp: Value = serde_json::from_str(String::from_utf8(output).unwrap().trim()).unwrap();
         assert_eq!(resp["error"]["code"], -32700);
     }
 
@@ -429,8 +430,7 @@ mod tests {
         let reader = Cursor::new(input.into_bytes());
         let mut output = Vec::new();
         server.serve(reader, &mut output).unwrap();
-        let resp: Value =
-            serde_json::from_str(String::from_utf8(output).unwrap().trim()).unwrap();
+        let resp: Value = serde_json::from_str(String::from_utf8(output).unwrap().trim()).unwrap();
         assert_eq!(resp["result"]["protocolVersion"], "2024-11-05");
     }
 
