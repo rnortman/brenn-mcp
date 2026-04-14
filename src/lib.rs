@@ -33,6 +33,9 @@
 //!     .with_tool(EchoTool);
 //! server.run().unwrap();
 //! ```
+//!
+//! Servers can also register prompts (via the [`Prompt`] trait) for on-demand
+//! reference material retrievable through `prompts/list` and `prompts/get`.
 
 use std::io::BufRead;
 
@@ -55,12 +58,37 @@ pub trait Tool: Send + Sync {
     fn call(&self, args: Value) -> Result<Value>;
 }
 
+/// Role for a prompt message.
+pub enum PromptRole {
+    User,
+    Assistant,
+}
+
+/// A single message in a prompt response.
+pub struct PromptMessage {
+    pub role: PromptRole,
+    pub text: String,
+}
+
+/// A prompt that can be retrieved via MCP.
+pub trait Prompt: Send + Sync {
+    /// Unique prompt name (used in `prompts/get` dispatch).
+    fn name(&self) -> &str;
+
+    /// Human-readable description shown to the LLM.
+    fn description(&self) -> &str;
+
+    /// Return the prompt messages.
+    fn get(&self) -> Vec<PromptMessage>;
+}
+
 /// MCP server that serves tools over stdio JSON-RPC.
 pub struct Server {
     name: String,
     version: String,
     instructions: Option<String>,
     tools: Vec<Box<dyn Tool>>,
+    prompts: Vec<Box<dyn Prompt>>,
 }
 
 impl Server {
@@ -71,6 +99,7 @@ impl Server {
             version: version.into(),
             instructions: None,
             tools: Vec::new(),
+            prompts: Vec::new(),
         }
     }
 
@@ -83,6 +112,12 @@ impl Server {
     /// Register a tool with the server.
     pub fn with_tool(mut self, tool: impl Tool + 'static) -> Self {
         self.tools.push(Box::new(tool));
+        self
+    }
+
+    /// Register a prompt with the server.
+    pub fn with_prompt(mut self, prompt: impl Prompt + 'static) -> Self {
+        self.prompts.push(Box::new(prompt));
         self
     }
 
@@ -131,9 +166,13 @@ impl Server {
 
             match method {
                 "initialize" => {
+                    let mut capabilities = json!({ "tools": {} });
+                    if !self.prompts.is_empty() {
+                        capabilities["prompts"] = json!({});
+                    }
                     let mut result = json!({
                         "protocolVersion": "2024-11-05",
-                        "capabilities": { "tools": {} },
+                        "capabilities": capabilities,
                         "serverInfo": {
                             "name": self.name,
                             "version": self.version,
@@ -202,6 +241,58 @@ impl Server {
                     };
                     writeln!(writer, "{}", serde_json::to_string(&resp)?)?;
                     writer.flush()?;
+                }
+                "prompts/list" => {
+                    let prompts: Vec<Value> = self
+                        .prompts
+                        .iter()
+                        .map(|p| {
+                            json!({
+                                "name": p.name(),
+                                "description": p.description(),
+                            })
+                        })
+                        .collect();
+                    self.write_response(writer, id, json!({ "prompts": prompts }))?;
+                }
+                "prompts/get" => {
+                    let prompt_name = request["params"]["name"].as_str().unwrap_or("");
+                    let prompt = self.prompts.iter().find(|p| p.name() == prompt_name);
+
+                    match prompt {
+                        Some(p) => {
+                            let messages: Vec<Value> = p
+                                .get()
+                                .into_iter()
+                                .map(|m| {
+                                    let role = match m.role {
+                                        PromptRole::User => "user",
+                                        PromptRole::Assistant => "assistant",
+                                    };
+                                    json!({
+                                        "role": role,
+                                        "content": {
+                                            "type": "text",
+                                            "text": m.text,
+                                        }
+                                    })
+                                })
+                                .collect();
+                            self.write_response(writer, id, json!({ "messages": messages }))?;
+                        }
+                        None => {
+                            let resp = json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "error": {
+                                    "code": -32602,
+                                    "message": format!("Unknown prompt: {prompt_name}"),
+                                }
+                            });
+                            writeln!(writer, "{}", serde_json::to_string(&resp)?)?;
+                            writer.flush()?;
+                        }
+                    }
                 }
                 _ => {
                     // Only respond to requests (those with an id), not notifications
@@ -294,10 +385,31 @@ mod tests {
         }
     }
 
+    struct HelloPrompt;
+
+    impl Prompt for HelloPrompt {
+        fn name(&self) -> &str {
+            "hello"
+        }
+        fn description(&self) -> &str {
+            "A greeting prompt"
+        }
+        fn get(&self) -> Vec<PromptMessage> {
+            vec![PromptMessage {
+                role: PromptRole::User,
+                text: "Say hello".to_string(),
+            }]
+        }
+    }
+
     fn test_server() -> Server {
         Server::new("test-server", "0.1.0")
             .with_tool(AddTool)
             .with_tool(FailTool)
+    }
+
+    fn test_server_with_prompts() -> Server {
+        test_server().with_prompt(HelloPrompt)
     }
 
     /// Send one JSON-RPC request and return the parsed response.
@@ -323,6 +435,8 @@ mod tests {
         assert_eq!(resp["id"], 1);
         // No instructions set — field should be absent
         assert!(resp["result"].get("instructions").is_none());
+        // No prompts registered — capability should be absent
+        assert!(resp["result"]["capabilities"].get("prompts").is_none());
     }
 
     #[test]
@@ -483,5 +597,65 @@ mod tests {
         assert_eq!(responses.len(), 2);
         assert_eq!(responses[0]["id"], 1);
         assert_eq!(responses[1]["id"], 2);
+    }
+
+    #[test]
+    fn test_initialize_with_prompts() {
+        let server = test_server_with_prompts();
+        let resp = roundtrip(
+            &server,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+        );
+        // Prompts registered — capability should be present
+        assert_eq!(resp["result"]["capabilities"]["prompts"], json!({}));
+    }
+
+    #[test]
+    fn test_prompts_list() {
+        let server = test_server_with_prompts();
+        let resp = roundtrip(
+            &server,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "prompts/list", "params": {} }),
+        );
+        let prompts = resp["result"]["prompts"].as_array().unwrap();
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0]["name"], "hello");
+        assert_eq!(prompts[0]["description"], "A greeting prompt");
+    }
+
+    #[test]
+    fn test_prompts_get() {
+        let server = test_server_with_prompts();
+        let resp = roundtrip(
+            &server,
+            json!({
+                "jsonrpc": "2.0", "id": 1, "method": "prompts/get",
+                "params": { "name": "hello" }
+            }),
+        );
+        let messages = resp["result"]["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"]["type"], "text");
+        assert_eq!(messages[0]["content"]["text"], "Say hello");
+    }
+
+    #[test]
+    fn test_prompts_get_unknown() {
+        let server = test_server_with_prompts();
+        let resp = roundtrip(
+            &server,
+            json!({
+                "jsonrpc": "2.0", "id": 1, "method": "prompts/get",
+                "params": { "name": "nonexistent" }
+            }),
+        );
+        assert_eq!(resp["error"]["code"], -32602);
+        assert!(
+            resp["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("nonexistent")
+        );
     }
 }
