@@ -59,6 +59,7 @@ pub trait Tool: Send + Sync {
 pub struct Server {
     name: String,
     version: String,
+    instructions: Option<String>,
     tools: Vec<Box<dyn Tool>>,
 }
 
@@ -68,8 +69,15 @@ impl Server {
         Self {
             name: name.into(),
             version: version.into(),
+            instructions: None,
             tools: Vec::new(),
         }
+    }
+
+    /// Set the server instructions shown to LLMs on initialize.
+    pub fn with_instructions(mut self, instructions: impl Into<String>) -> Self {
+        self.instructions = Some(instructions.into());
+        self
     }
 
     /// Register a tool with the server.
@@ -123,18 +131,18 @@ impl Server {
 
             match method {
                 "initialize" => {
-                    self.write_response(
-                        writer,
-                        id,
-                        json!({
-                            "protocolVersion": "2024-11-05",
-                            "capabilities": { "tools": {} },
-                            "serverInfo": {
-                                "name": self.name,
-                                "version": self.version,
-                            }
-                        }),
-                    )?;
+                    let mut result = json!({
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": { "tools": {} },
+                        "serverInfo": {
+                            "name": self.name,
+                            "version": self.version,
+                        }
+                    });
+                    if let Some(instructions) = &self.instructions {
+                        result["instructions"] = json!(instructions);
+                    }
+                    self.write_response(writer, id, result)?;
                 }
                 "notifications/initialized" => {
                     // No response needed for notifications
@@ -313,6 +321,23 @@ mod tests {
         assert_eq!(resp["result"]["serverInfo"]["name"], "test-server");
         assert_eq!(resp["result"]["serverInfo"]["version"], "0.1.0");
         assert_eq!(resp["id"], 1);
+        // No instructions set — field should be absent
+        assert!(resp["result"].get("instructions").is_none());
+    }
+
+    #[test]
+    fn test_initialize_with_instructions() {
+        let server = Server::new("test-server", "0.1.0")
+            .with_instructions("Use this server to do things.")
+            .with_tool(AddTool);
+        let resp = roundtrip(
+            &server,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+        );
+        assert_eq!(
+            resp["result"]["instructions"],
+            "Use this server to do things."
+        );
     }
 
     #[test]
