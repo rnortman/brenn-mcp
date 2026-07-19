@@ -1,8 +1,7 @@
-# brenn-mcp
+# brenn-mcp: Tiny low-dep Rust crate for stdio-only MCP servers
 
-A minimal, synchronous [MCP (Model Context Protocol)](https://modelcontextprotocol.io/)
-server framework for Rust. One small library crate: a JSON-RPC 2.0 server
-over stdio that serves tools and prompts to MCP clients such as Claude Code.
+One small library crate: a JSON-RPC 2.0 server over stdio that serves tools
+and prompts to MCP clients such as Claude Code.
 
 brenn-mcp exists primarily as the MCP layer for its sibling projects — graf
 and, through it, the Brenn assistant framework — but it has no dependency on
@@ -25,11 +24,9 @@ MCP is dead simple.
 
 ## Usage
 
-Add the git dependency:
-
 ```toml
 [dependencies]
-brenn-mcp = { git = "https://github.com/OWNER/brenn-mcp.git", rev = "..." }
+brenn-mcp = "0.1"
 ```
 
 Define a tool and run the server:

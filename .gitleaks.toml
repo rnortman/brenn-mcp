@@ -1,8 +1,5 @@
 title = "brenn scrub rules (shared layer)"
 
-# Shared rules for this repo. Site-local rules go in an untracked overlay
-# discovered at scan time; see `brenn-scrub --help` for the mechanism.
-
 [extend]
 useDefault = true
 

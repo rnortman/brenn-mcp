@@ -2,9 +2,21 @@
 name = "brenn-mcp"
 version = "0.1.0"
 edition = "2024"
-description = "Minimal synchronous MCP (Model Context Protocol) server framework over stdio"
+description = "Tiny low-dep Rust crate for stdio-only MCP servers"
 license = "Apache-2.0"
 repository = "https://github.com/rnortman/brenn-mcp"
+readme = "README.md"
+keywords = ["mcp", "stdio", "llm", "claude", "tools"]
+categories = ["api-bindings", "development-tools"]
+
+exclude = [
+    ".claude/",
+    ".githooks/",
+    ".github/",
+    ".gitleaks.toml",
+    "CLAUDE.md",
+    "Makefile",
+]
 
 [dependencies]
 anyhow = "1.0.102"
