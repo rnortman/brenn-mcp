@@ -7,7 +7,7 @@
 //! # Example
 //!
 //! ```no_run
-//! use mcp_server::{Server, Tool};
+//! use brenn_mcp::{Server, Tool};
 //! use serde_json::{Value, json};
 //!
 //! struct EchoTool;

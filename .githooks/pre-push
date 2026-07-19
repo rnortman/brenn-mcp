@@ -1,0 +1,8 @@
+#!/bin/bash
+# Client-side push gate. Reads the git pre-push stdin contract.
+#
+# --warn-only reports findings and exits 0. Delete the flag to enforce, once
+# `brenn-scrub tree` is green on this repo.
+set -e
+
+exec brenn-scrub range --warn-only

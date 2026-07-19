@@ -1,4 +1,4 @@
-# mcp-server
+# brenn-mcp
 
 Minimal MCP (Model Context Protocol) server framework. Provides a synchronous JSON-RPC 2.0 server over stdio. Projects define tools by implementing the `Tool` trait and registering them with a `Server`.
 
@@ -25,12 +25,6 @@ make test  — cargo test.
 - No over-engineering. No premature abstractions. No hypothetical features.
 - Scope discipline. Do what was asked, nothing more.
 - No fallbacks. Invalid input is rejected, not coerced.
-
-## Working With Claude Code
-
-Always use Sonnet for Explore agents (Haiku is inadequate for exploration/summarization).
-Prefer tools (Read, Grep, Glob, Edit) over Bash to avoid permission prompts.
-Your cwd persists between commands — avoid cd in every Bash call. Stay in the project root.
 
 ## Code Standards
 
