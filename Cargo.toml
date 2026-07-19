@@ -2,6 +2,9 @@
 name = "brenn-mcp"
 version = "0.1.0"
 edition = "2024"
+description = "Minimal synchronous MCP (Model Context Protocol) server framework over stdio"
+license = "Apache-2.0"
+repository = "https://github.com/rnortman/brenn-mcp"
 
 [dependencies]
 anyhow = "1.0.102"
