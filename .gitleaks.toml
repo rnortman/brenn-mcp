@@ -1,4 +1,4 @@
-title = "brenn scrub rules (shared layer)"
+title = "brenn scrub rules"
 
 [extend]
 useDefault = true
